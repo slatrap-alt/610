@@ -764,7 +764,7 @@ body.qr-mode.qr-closed #qrDone{display:flex}
     <button id="btnInstall" class="btn-install" onclick="installApp()">📲 Yükle</button>
     <button class="btn-quote" onclick="openQuoteModal()">💵 TEKLİF</button>
     <button class="btn-label" onclick="openLabelModal()">🏷️ ETİKET (TW-2033)</button>
-    <button class="btn-pdf" onclick="window.print()">🖨️ YAZDIR</button>
+    <button class="btn-pdf" type="button" onclick="printCutPlan()">🖨️ YAZDIR</button>
   </div>
 </header>
 
@@ -1941,6 +1941,24 @@ function executePrintLabels() {
 /* ====================================================================
    FİYAT TEKLİFİ (yazdır / PDF)
    ==================================================================== */
+function printCutPlan() {
+  // Yalnızca güncel kesim planını yazdır; etiket ve teklif yazdırma modlarına dokunma.
+  if (!Array.isArray(lastActiveSheets) || lastActiveSheets.length === 0) {
+    toast('Önce parçaları girip HESAPLA VE OPTİMİZE ET düğmesine bas.', 'warn');
+    return;
+  }
+  if (cutEl('staleBanner') && cutEl('staleBanner').style.display === 'flex') {
+    toast('Parça listesi değişmiş. Yazdırmadan önce kesim planını yeniden hesapla.', 'warn');
+    return;
+  }
+  try {
+    window.print();
+  } catch (e) {
+    console.error('Kesim planı yazdırılamadı:', e);
+    toast('Yazdırma penceresi açılamadı. Tarayıcının açılır pencere/yazdırma iznini kontrol et.', 'err');
+  }
+}
+
 function openQuoteModal() {
   if (!lastCost || (!calculatedSheetCount && !calculatedCutSheetCount)) { toast('Önce "HESAPLA" ile kesim planını oluştur; teklif bu hesaptan üretilir.', 'warn'); return; }
   let q = {};
