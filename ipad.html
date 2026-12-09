@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#121c27">
-<title>Acanlar Kesim · iPad Harita v2.0.10</title>
+<title>Acanlar Kesim · iPad Harita v2.0.11</title>
 <style>
 [hidden]{display:none!important}
 *{box-sizing:border-box}
@@ -69,6 +69,25 @@ button:disabled{opacity:.48;cursor:default}
 .fence-measure.finished{background:#edf1f3;color:#5b6b75}
 .fence-measure.selected{border-color:#b45309;background:#fff2d9}
 #fenceNote,#fenceSelection{font-size:14px;color:#435569}
+#cutOrderPanel{margin-top:10px;text-align:left}
+#cutOrderPanel h2{font-size:21px;margin:0 0 8px}
+#cutStepCard{border:3px solid #ea580c;border-radius:12px;background:#fff7ed;padding:14px;margin-bottom:10px}
+#cutStepCount{font-size:15px;color:#7c2d12;font-weight:bold}
+#cutStepAction{font-size:22px;font-weight:bold;margin:6px 0 2px;color:#182637}
+#cutStepFence{font-size:44px;font-weight:bold;color:#c2410c;line-height:1.1;margin:4px 0}
+#cutStepFence small{font-size:20px;color:#7c2d12}
+#cutStepInfo{font-size:16px;color:#334155;margin:6px 0 0}
+#cutStepDone{font-size:16px;color:#14623d;font-weight:bold;margin:6px 0 0}
+#cutStepDone:empty,#cutStepInfo:empty{display:none}
+.cut-step-nav{display:flex;margin:0 -4px 10px}
+.cut-step-nav button{flex:1;margin:0 4px;min-height:60px;font-size:19px}
+#cutStepNext{background:#c2410c;border-color:#c2410c}
+#cutStepList{margin:0;padding:0;list-style:none;max-height:420px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#cutStepList button{display:block;width:100%;text-align:left;margin:0 0 4px;min-height:44px;font-size:15px;font-weight:normal;background:#f6f9fb;color:#182637;border-color:#d6e0e8}
+#cutStepList button.passed{color:#64748b;background:#eef2f5}
+#cutStepList button.current{background:#fff2d9;border:2px solid #ea580c;font-weight:bold}
+#cutOrderNote{font-size:14px;color:#435569}
+#cutOrderEmpty{font-size:16px;color:#435569}
 .machine header,.machine #controls{display:none}
 .machine main{max-width:none;padding:8px}
 .machine #jobProgress{display:flex;align-items:center;flex-wrap:wrap;padding:8px}
@@ -88,6 +107,10 @@ button:disabled{opacity:.48;cursor:default}
  .machine #board{flex:1;min-width:0}
  .machine #fencePanel{flex:0 0 260px;width:260px;margin-left:8px;max-height:calc(100vh - 170px);overflow-y:auto;-webkit-overflow-scrolling:touch}
  .machine .fence-measure{flex-basis:95px}
+ .machine #cutOrderPanel{flex:0 0 330px;width:330px;margin-left:8px;max-height:calc(100vh - 170px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+ .machine #cutStepFence{font-size:40px}
+ .machine .cut-step-nav button{font-size:17px}
+ .machine #cutStepList{max-height:none}
 }
 @media (max-height:500px){.machine #map{max-height:none}}
 #viewToggle{white-space:nowrap}
@@ -150,6 +173,7 @@ button:disabled{opacity:.48;cursor:default}
     <button id="machineToggle" type="button" aria-pressed="false">Makine modu</button>
     <button id="viewToggle" type="button" aria-controls="board jobList" hidden>Kesim Listesi</button>
     <button id="fenceToggle" class="secondary" type="button" aria-expanded="false" aria-controls="fencePanel">Siper Ölçüleri</button>
+    <button id="cutOrderToggle" class="secondary" type="button" aria-expanded="false" aria-controls="cutOrderPanel">Kesim Sırası</button>
   </section>
   <section id="jobProgress" class="card" aria-label="İşin kesim ilerlemesi" hidden>
     <button id="nextPending" type="button">Sıradaki bitmemiş plaka ›</button>
@@ -188,6 +212,23 @@ button:disabled{opacity:.48;cursor:default}
     <p id="fenceSelection"></p>
     <div id="fenceMeasures"></div>
     <p id="fenceEmpty" hidden>Bu plakada parça yok.</p>
+  </section>
+  <section id="cutOrderPanel" class="card" aria-labelledby="cutOrderTitle" hidden>
+    <h2 id="cutOrderTitle">Kesim Sırası</h2>
+    <div id="cutStepCard" aria-live="polite">
+      <div id="cutStepCount"></div>
+      <div id="cutStepAction"></div>
+      <div id="cutStepFence"></div>
+      <p id="cutStepInfo"></p>
+      <p id="cutStepDone"></p>
+    </div>
+    <div class="cut-step-nav">
+      <button id="cutStepPrev" class="secondary" type="button">‹ Önceki</button>
+      <button id="cutStepNext" type="button">Sonraki adım ›</button>
+    </div>
+    <p id="cutOrderEmpty" hidden></p>
+    <ol id="cutStepList"></ol>
+    <p id="cutOrderNote">Siper ölçüsü = turuncu taralı (ayrılan) parçanın genişliği. Kalın turuncu çizgi kesim yeridir. Bıçak payı hesaba katılmıştır. Klavye: → sonraki, ← önceki.</p>
   </section>
   </div>
   <section id="jobList" class="card" aria-labelledby="jobListTitle" hidden>
@@ -427,6 +468,7 @@ var session = null, remembered = false, busy = false;
 var data = null, activeProject = '', plateIndex = 0, hits = [], sequences = [], completed = new Set();
 var selectedPart = null, listView = false, highlightedPart = null;
 var rotation = 0, machineMode = false, fenceOpen = false, selectedFence = null;
+var cutOrderOpen = false, cutSteps = [], cutStepByPlate = Object.create(null);
 
 function show(text, error) {
   $('status').textContent = text || '';
@@ -505,6 +547,10 @@ function signOut(clearStatus) {
   fenceOpen = false;
   selectedFence = null;
   $('fenceMeasures').textContent = '';
+  cutOrderOpen = false;
+  cutSteps = [];
+  cutStepByPlate = Object.create(null);
+  $('cutStepList').textContent = '';
   activeProject = '';
   session = null;
   remembered = false;
@@ -530,13 +576,13 @@ function signOut(clearStatus) {
 async function run(action, fallback) {
   if (busy) return;
   busy = true;
-  ['loginButton', 'refresh', 'logout', 'projects', 'viewToggle', 'partSearch', 'clearSearch', 'pendingOnly', 'machineToggle', 'fenceToggle', 'rotateLeft', 'rotateRight', 'rotateReset'].forEach(function (id) { $(id).disabled = true; });
+  ['loginButton', 'refresh', 'logout', 'projects', 'viewToggle', 'partSearch', 'clearSearch', 'pendingOnly', 'machineToggle', 'fenceToggle', 'cutOrderToggle', 'cutStepPrev', 'cutStepNext', 'rotateLeft', 'rotateRight', 'rotateReset'].forEach(function (id) { $(id).disabled = true; });
   try { await action(); }
   catch (error) {
     if (error.status === 403) show('Bulut projeleri için erişim izni alınamadı. Aynı atölye hesabını kontrol et.', true);
     else show(fallback && error.status === 400 ? fallback : error.message, true);
   } finally {
-    ['loginButton', 'refresh', 'logout', 'projects', 'viewToggle', 'partSearch', 'clearSearch', 'pendingOnly', 'machineToggle', 'fenceToggle', 'rotateLeft', 'rotateRight', 'rotateReset'].forEach(function (id) { $(id).disabled = false; });
+    ['loginButton', 'refresh', 'logout', 'projects', 'viewToggle', 'partSearch', 'clearSearch', 'pendingOnly', 'machineToggle', 'fenceToggle', 'cutOrderToggle', 'cutStepPrev', 'cutStepNext', 'rotateLeft', 'rotateRight', 'rotateReset'].forEach(function (id) { $(id).disabled = false; });
     busy = false;
     updateNextPendingButton();
   }
@@ -596,6 +642,7 @@ async function loadProject(id, reset) {
   if (activeProject !== id) {
     rotation = 0;
     selectedFence = null;
+    cutStepByPlate = Object.create(null);
     $('partSearch').value = '';
     $('pendingOnly').checked = false;
   }
@@ -644,7 +691,7 @@ $('machineToggle').onclick = function () {
 $('fenceToggle').onclick = function () {
   if (busy || !data) return;
   fenceOpen = !fenceOpen;
-  if (fenceOpen) listView = false;
+  if (fenceOpen) { listView = false; cutOrderOpen = false; }
   showProjectView();
   if (fenceOpen && !machineMode) $('fencePanel').scrollIntoView();
 };
@@ -739,6 +786,219 @@ function renderFencePanel(sheet) {
   $('fenceSelection').textContent = selectedFence == null ? 'Ölçüye dokunarak ilgili parçaları haritada vurgula.'
     : 'Seçili ölçü · ' + String(selectedFence).replace('.', ',') + ' cm';
 }
+
+/* ---- KESİM SIRASI: plakadaki parça konumlarından giyotin kesim adımlarını çıkarır ---- */
+function buildCutSteps(placed, W, H, K) {
+  var EPS = 0.05, steps = [];
+  K = K > 0 ? K : 0;
+  function fills(p, r) { return Math.abs(p.w - r.w) <= EPS && Math.abs(p.h - r.h) <= EPS; }
+  function findCut(r, parts, axis) {
+    var start = axis === 'V' ? r.x : r.y, end = start + (axis === 'V' ? r.w : r.h);
+    var cand = [];
+    parts.forEach(function (p) {
+      var a = axis === 'V' ? p.x : p.y, len = axis === 'V' ? p.w : p.h;
+      cand.push(a + len, a - K);
+    });
+    cand.sort(function (a, b) { return a - b; });
+    for (var i = 0; i < cand.length; i++) {
+      var pos = cand[i];
+      if (!(pos > start + EPS && pos < end - EPS)) continue;
+      var ok = parts.every(function (p) {
+        var a = axis === 'V' ? p.x : p.y, len = axis === 'V' ? p.w : p.h;
+        return !(a < pos + K - EPS && a + len > pos + EPS);
+      });
+      if (ok) return pos;
+    }
+    return null;
+  }
+  function rec(r, parts, depth) {
+    if (!parts.length) return;
+    if (parts.length === 1 && fills(parts[0], r)) return;
+    var order = r.h >= r.w ? ['V', 'H'] : ['H', 'V'];
+    var axis = null, pos = null;
+    for (var i = 0; i < 2 && pos == null; i++) { pos = findCut(r, parts, order[i]); if (pos != null) axis = order[i]; }
+    if (pos == null) { steps.push({ kind: 'manual', region: r, parts: parts, depth: depth }); return; }
+    var first, rest;
+    if (axis === 'V') {
+      first = { x: r.x, y: r.y, w: pos - r.x, h: r.h };
+      rest = { x: pos + K, y: r.y, w: Math.max(0, r.x + r.w - pos - K), h: r.h };
+    } else {
+      first = { x: r.x, y: r.y, w: r.w, h: pos - r.y };
+      rest = { x: r.x, y: pos + K, w: r.w, h: Math.max(0, r.y + r.h - pos - K) };
+    }
+    var fp = [], rp = [];
+    parts.forEach(function (p) { ((axis === 'V' ? p.x + p.w : p.y + p.h) <= pos + EPS ? fp : rp).push(p); });
+    var kind = !fp.length ? 'waste' : (!rp.length ? 'trim' : 'cut');
+    steps.push({
+      kind: kind, axis: axis, along: (axis === 'V') === (r.h >= r.w) ? 'Boyuna' : 'Enine',
+      region: r, first: first, rest: rest, dist: pos - (axis === 'V' ? r.x : r.y),
+      restDist: axis === 'V' ? rest.w : rest.h, line: axis === 'V'
+        ? { x: pos, y: r.y, w: K, h: r.h } : { x: r.x, y: pos, w: r.w, h: K },
+      firstParts: fp, restParts: rp, depth: depth,
+      done: [].concat(fp.length === 1 && fills(fp[0], first) ? [fp[0]] : [],
+        rp.length === 1 && fills(rp[0], rest) ? [rp[0]] : [])
+    });
+    rec(first, fp, depth + 1);
+    rec(rest, rp, depth);
+  }
+  var parts = (placed || []).map(function (p, i) {
+    return { x: Number(p.x) || 0, y: Number(p.y) || 0, w: Number(p.w) || 0, h: Number(p.h) || 0, idx: i, part: p };
+  });
+  rec({ x: 0, y: 0, w: W, h: H }, parts, 0);
+  return steps;
+}
+
+function cm(n) { return fmt1(n).replace('.', ',') + ' cm'; }
+function dims(r) { return fmt1(r.w).replace('.', ',') + ' × ' + fmt1(r.h).replace('.', ',') + ' cm'; }
+function partNames(list) {
+  var counts = Object.create(null), order = [];
+  list.forEach(function (p) {
+    var key = (p.part.name || 'Parça') + ' ' + fmt1(p.w).replace('.', ',') + '×' + fmt1(p.h).replace('.', ',');
+    if (!counts[key]) { counts[key] = 0; order.push(key); }
+    counts[key]++;
+  });
+  return order.map(function (k) { return counts[k] > 1 ? k + ' ×' + counts[k] : k; }).join(', ');
+}
+function describeCutStep(st) {
+  if (st.kind === 'edge') return { action: 'Kenar tıraşı', fence: cm(st.dist), unit: '4 kenardan', info: 'Plakanın dört kenarını temizle (fire).', short: 'Kenar tıraşı · ' + cm(st.dist) };
+  if (st.kind === 'manual') return { action: 'Elle kes', fence: '—', unit: '', info: 'Bu bölge düz kesimle ayrılamıyor; haritaya göre kes: ' + partNames(st.parts), short: 'Elle kes · ' + dims(st.region) };
+  var what, info;
+  if (st.kind === 'waste') {
+    what = 'Fireyi ayır';
+    info = cm(st.dist) + ' fire ayrılır · Devam eden: ' + dims(st.rest);
+  } else if (st.kind === 'trim') {
+    what = st.firstParts.length === 1 ? 'Parçayı ölçüsüne getir' : 'Şeridi ölçüsüne getir';
+    info = 'Kalan ' + cm(st.restDist) + ' fire.';
+  } else {
+    var single = st.done.indexOf(st.firstParts[0]) !== -1 && st.firstParts.length === 1;
+    what = single ? 'Parçayı ayır' : 'Şerit ayır';
+    info = (single ? '' : dims(st.first) + ' şerit · içinde: ' + partNames(st.firstParts) + ' · ') + 'Kalan: ' + dims(st.rest);
+  }
+  return { action: st.along + ' kes · ' + what, fence: cm(st.dist), unit: 'siper', info: info,
+    short: st.along + ' · ' + cm(st.dist) + ' · ' + what };
+}
+function plateToCanvas(r, w, h, edge) {
+  var long = Math.max(w, h);
+  var cw = Math.max(72, Math.round(1850 * w / long)), ch = Math.max(72, Math.round(1850 * h / long));
+  var sx = (cw - 36) / w, sy = (ch - 36) / h;
+  var rect = { x: 18 + (edge + r.x) * sx, y: 18 + (edge + r.y) * sy, w: r.w * sx, h: r.h * sy };
+  return rotatedHit(rect, cw, ch, rotation);
+}
+function drawCutStep(st, w, h, edge) {
+  var ctx = $('map').getContext('2d');
+  ctx.save();
+  if (st.kind === 'edge') {
+    var full = plateToCanvas({ x: -edge, y: -edge, w: w, h: h }, w, h, edge);
+    ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 10;
+    ctx.strokeRect(full.x + 5, full.y + 5, full.w - 10, full.h - 10);
+    ctx.restore();
+    return;
+  }
+  var region = plateToCanvas(st.region, w, h, edge);
+  ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 5; ctx.setLineDash([14, 8]);
+  ctx.strokeRect(region.x, region.y, region.w, region.h);
+  ctx.setLineDash([]);
+  if (st.kind !== 'manual') {
+    var piece = plateToCanvas(st.first, w, h, edge);
+    ctx.fillStyle = 'rgba(234,88,12,0.22)';
+    ctx.fillRect(piece.x, piece.y, piece.w, piece.h);
+    var line = plateToCanvas(st.line, w, h, edge);
+    var cx = line.x + line.w / 2, cy = line.y + line.h / 2;
+    ctx.strokeStyle = '#c2410c'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (line.w < line.h) { ctx.moveTo(cx, line.y); ctx.lineTo(cx, line.y + line.h); }
+    else { ctx.moveTo(line.x, cy); ctx.lineTo(line.x + line.w, cy); }
+    ctx.stroke();
+    var label = '✂ ' + fmt1(st.dist).replace('.', ',');
+    ctx.font = 'bold 44px Arial';
+    var tw = ctx.measureText(label).width;
+    var lx = Math.min(Math.max(piece.x + piece.w / 2, tw / 2 + 12), $('map').width - tw / 2 - 12);
+    var ly = Math.min(Math.max(piece.y + piece.h / 2, 34), $('map').height - 34);
+    ctx.fillStyle = '#c2410c';
+    ctx.fillRect(lx - tw / 2 - 10, ly - 30, tw + 20, 60);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, lx, ly);
+  }
+  ctx.restore();
+}
+function renderCutOrder(sheet, w, h, edge) {
+  var K = parseNum(data.kerf) || 0;
+  cutSteps = buildCutSteps(sheet.placed, w - 2 * edge, h - 2 * edge, K);
+  if (edge > 0 && !sheet.isStock && sheet.placed.length) cutSteps.unshift({ kind: 'edge', dist: edge });
+  var index = Math.min(cutStepByPlate[plateIndex] || 0, Math.max(0, cutSteps.length - 1));
+  cutStepByPlate[plateIndex] = index;
+  var empty = !cutSteps.length;
+  $('cutStepCard').hidden = empty;
+  $('cutStepPrev').parentNode.hidden = empty;
+  $('cutOrderEmpty').hidden = !empty;
+  $('cutOrderEmpty').textContent = sheet.placed.length ? 'Bu plaka tek parça; kesim gerekmiyor.' : 'Bu plakada parça yok.';
+  var list = $('cutStepList');
+  list.textContent = '';
+  if (empty) return;
+  var st = cutSteps[index], d = describeCutStep(st);
+  $('cutStepCount').textContent = 'Adım ' + (index + 1) + ' / ' + cutSteps.length +
+    (st.depth ? ' · ' + (st.depth === 1 ? 'Şerit içinde' : st.depth + '. seviye') : (st.kind === 'edge' ? '' : ' · Ana plaka'));
+  $('cutStepAction').textContent = d.action;
+  $('cutStepFence').innerHTML = '';
+  $('cutStepFence').appendChild(document.createTextNode(d.fence + ' '));
+  var small = document.createElement('small'); small.textContent = d.unit;
+  $('cutStepFence').appendChild(small);
+  $('cutStepInfo').textContent = d.info;
+  $('cutStepDone').textContent = st.done && st.done.length ? '✔ Çıkan parça: ' + partNames(st.done) : '';
+  $('cutStepPrev').disabled = index === 0;
+  var last = index >= cutSteps.length - 1, morePlates = plateIndex < data.savedSheets.length - 1;
+  $('cutStepNext').disabled = last && !morePlates;
+  $('cutStepNext').textContent = last ? (morePlates ? 'Plaka bitti · Sonraki plaka ›' : 'Son plaka bitti ✓') : 'Sonraki adım ›';
+  cutSteps.forEach(function (step, i) {
+    var li = document.createElement('li');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = i === index ? 'current' : (i < index ? 'passed' : '');
+    b.style.paddingLeft = (12 + Math.min(step.depth || 0, 4) * 18) + 'px';
+    b.textContent = (i + 1) + '. ' + describeCutStep(step).short;
+    b.onclick = function () { if (!busy) { cutStepByPlate[plateIndex] = i; highlightedPart = null; showPlate(); } };
+    li.appendChild(b);
+    list.appendChild(li);
+  });
+  drawCutStep(st, w, h, edge);
+  var cur = list.children[index];
+  if (cur && cur.scrollIntoView && list.scrollHeight > list.clientHeight) {
+    list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - list.clientHeight / 2);
+  }
+}
+function moveCutStep(delta) {
+  if (busy || !data || !cutSteps.length) return;
+  var next = (cutStepByPlate[plateIndex] || 0) + delta;
+  if (next >= cutSteps.length && plateIndex < data.savedSheets.length - 1) {
+    plateIndex++;
+    cutStepByPlate[plateIndex] = 0;
+    highlightedPart = null;
+    selectedFence = null;
+    showPlate();
+    if (!machineMode) $('board').scrollIntoView();
+    return;
+  }
+  if (next < 0 || next >= cutSteps.length) return;
+  cutStepByPlate[plateIndex] = next;
+  highlightedPart = null;
+  showPlate();
+}
+$('cutStepPrev').onclick = function () { moveCutStep(-1); };
+$('cutStepNext').onclick = function () { moveCutStep(1); };
+$('cutOrderToggle').onclick = function () {
+  if (busy || !data) return;
+  cutOrderOpen = !cutOrderOpen;
+  if (cutOrderOpen) { listView = false; fenceOpen = false; selectedFence = null; }
+  showProjectView();
+  if (cutOrderOpen && !machineMode) $('board').scrollIntoView();
+};
+document.addEventListener('keydown', function (event) {
+  if (!cutOrderOpen || !data || listView || !$('partOverlay').hidden) return;
+  var tag = (event.target && event.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') { event.preventDefault(); moveCutStep(1); }
+  else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); moveCutStep(-1); }
+});
 
 function matchesPart(row, query) {
   var text = String(query || '').toLocaleLowerCase('tr-TR').trim();
@@ -928,7 +1188,10 @@ function showProjectView() {
   $('workTools').hidden = false;
   $('cutWorkspace').hidden = listView;
   $('fenceToggle').setAttribute('aria-expanded', String(fenceOpen));
-  $('fencePanel').hidden = !fenceOpen;  updateJobProgress();
+  $('fencePanel').hidden = !fenceOpen;
+  $('cutOrderToggle').setAttribute('aria-expanded', String(cutOrderOpen));
+  $('cutOrderToggle').className = cutOrderOpen ? '' : 'secondary';
+  $('cutOrderPanel').hidden = !cutOrderOpen;  updateJobProgress();
   updateNextPendingButton();
   var toggle = $('viewToggle');
   toggle.hidden = false;
@@ -972,6 +1235,7 @@ function showPlate() {
     matching.forEach(function (hit) { fenceContext.strokeRect(hit.x + 3, hit.y + 3, hit.w - 6, hit.h - 6); });
     fenceContext.restore();
   }
+  if (cutOrderOpen) renderCutOrder(sheet, w, h, edge);
   $('plateTitle').textContent = (sheet.isStock ? 'Depo plakası ' : 'Plaka ') + (sheet.no || plateIndex + 1) +
     (sheet.isStock && sheet.stockLabel ? ' · ' + sheet.stockLabel : '') + ' · ' + w + ' × ' + h + ' cm';
   var cutCount = sheet.placed.filter(function (part) { return completed.has(part.uniqueInstanceId); }).length;
