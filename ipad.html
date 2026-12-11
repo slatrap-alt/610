@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#121c27">
-<title>Acanlar Kesim · iPad Harita v2.0.11</title>
+<title>Acanlar Kesim · iPad Harita v2.1.0</title>
 <style>
 [hidden]{display:none!important}
 *{box-sizing:border-box}
@@ -817,6 +817,19 @@ function buildCutSteps(placed, W, H, K) {
     var order = r.h >= r.w ? ['V', 'H'] : ['H', 'V'];
     var axis = null, pos = null;
     for (var i = 0; i < 2 && pos == null; i++) { pos = findCut(r, parts, order[i]); if (pos != null) axis = order[i]; }
+    if (pos == null && parts.length === 1 && r.w - parts[0].w <= K + EPS && r.h - parts[0].h <= K + EPS) {
+      // Parça ile bölge arasında en fazla bir bıçak payı kalmış: tek kesimle ölçüsüne getirilir (artan sadece talaş)
+      var sp = parts[0], tax = r.w - sp.w > EPS ? 'V' : 'H';
+      var lead = tax === 'V' ? sp.x - r.x > EPS : sp.y - r.y > EPS;
+      var lineAt = tax === 'V' ? (lead ? r.x : sp.x + sp.w) : (lead ? r.y : sp.y + sp.h);
+      var tline = tax === 'V' ? { x: lineAt, y: r.y, w: Math.min(K, r.x + r.w - lineAt) || K, h: r.h } : { x: r.x, y: lineAt, w: r.w, h: Math.min(K, r.y + r.h - lineAt) || K };
+      var tfirst = tax === 'V' ? { x: sp.x, y: r.y, w: sp.w, h: r.h } : { x: r.x, y: sp.y, w: r.w, h: sp.h };
+      steps.push({ kind: 'trim', axis: tax, along: (tax === 'V') === (r.h >= r.w) ? 'Boyuna' : 'Enine', region: r, first: tfirst,
+        rest: { x: r.x, y: r.y, w: 0, h: 0 }, dist: tax === 'V' ? sp.w : sp.h, restDist: 0, line: tline,
+        firstParts: [sp], restParts: [], depth: depth, done: fills(sp, tfirst) ? [sp] : [] });
+      rec(tfirst, [sp], depth);
+      return;
+    }
     if (pos == null) { steps.push({ kind: 'manual', region: r, parts: parts, depth: depth }); return; }
     var first, rest;
     if (axis === 'V') {
